@@ -39,39 +39,44 @@ jobs:
           cp -R "$SOURCE_DIR/lib" drama_diary/
           cp "$SOURCE_DIR/android/app/src/main/AndroidManifest.xml" drama_diary/android/app/src/main/AndroidManifest.xml
 
-      - name: Enable Android desugaring
+      - name: Configure Android desugaring
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           p = Path("drama_diary/android/app/build.gradle.kts")
-          if p.exists():
-              s = p.read_text()
-              s = s.replace(
-                  "compileOptions {",
-                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
-                  1
-              )
-              s = s.replace(
-                  "dependencies {",
-                  'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
-                  1
-              )
-          else:
+          kotlin = p.exists()
+          if not kotlin:
               p = Path("drama_diary/android/app/build.gradle")
-              s = p.read_text()
-              s = s.replace(
-                  "compileOptions {",
-                  "compileOptions {\n        coreLibraryDesugaringEnabled true",
-                  1
-              )
-              s = s.replace(
-                  "dependencies {",
-                  "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
-                  1
-              )
+
+          s = p.read_text()
+
+          if kotlin:
+              if "isCoreLibraryDesugaringEnabled" not in s:
+                  if "compileOptions {" in s:
+                      s = s.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+                  else:
+                      s = s.replace("android {", "android {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }", 1)
+
+              dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+          else:
+              if "coreLibraryDesugaringEnabled" not in s:
+                  if "compileOptions {" in s:
+                      s = s.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+                  else:
+                      s = s.replace("android {", "android {\n    compileOptions {\n        coreLibraryDesugaringEnabled true\n    }", 1)
+
+              dep = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+
+          if "desugar_jdk_libs" not in s:
+              if "dependencies {" in s:
+                  s = s.replace("dependencies {", "dependencies {\n    " + dep, 1)
+              else:
+                  s += "\ndependencies {\n    " + dep + "\n}\n"
 
           p.write_text(s)
+          print("Desugaring configured in", p)
+          print("Dependency added:", "desugar_jdk_libs" in p.read_text())
           PY
 
       - name: Build APK
